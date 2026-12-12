@@ -12,8 +12,6 @@ Deterministic, zero-dependency, nonce-framed repository packer and safe LLM resp
 
 Move entire Git working trees—or targeted subsets—between your local disk and browser LLMs (Gemini Web, AI Studio, Claude, ChatGPT) without Markdown fence corruption or shell execution.
 
----
-
 ## Why Heredocs and Markdown Fences Fail
 
 Clipboard round-trips between a local repo and a web chat UI fail in three predictable ways:
@@ -24,8 +22,6 @@ Clipboard round-trips between a local repo and a web chat UI fail in three predi
 
 `@codin-gg/ctx` replaces all three with a MIME-style cryptographic nonce boundary (`@@CTX_<6-hex>@@`). Every snapshot mints a fresh collision-free 24-bit hex tag, packs Git-visible UTF-8 files plus a strict output contract to `stdout`, and unpacks conversational or Markdown-polluted responses from `stdin` straight onto disk using pure `node:fs` calls.
 
----
-
 ## Why Not Just Use `git diff` and `git apply`?
 
 On paper (for humans with calculators), `git apply` looks way more elegant and token-efficient. Against an actual LLM and a browser clipboard, raw `git diff` falls apart for three infuriating reasons:
@@ -35,8 +31,6 @@ On paper (for humans with calculators), `git apply` looks way more elegant and t
 3. **Fresh chats still need the full snapshot anyway.** Even if a model replied with a patch, `git diff` only describes deltas—you still need `ctx pack` to serialize the current repo state into your clipboard to start the conversation.
 
 That is why coding agents under the hood overwhelmingly favor whole-file blocks (or line-numberless search/replace) over raw unified diff hunks. With `ctx`, the model emits dead-simple whole-file `FILE` frames that don't require arithmetic, and `ctx unpack --dry-run` runs real local `git diff` on your machine so you still get clean human diff reviews before anything touches disk.
-
----
 
 ## Wire Grammar
 
@@ -68,8 +62,6 @@ Add input validation to src/index.js
 ```
 
 When the LLM responds—even if it wraps its answer in conversational prose, CRLF line endings, or disobedient inner ```` ```js ```` fences—`ctx unpack` extracts only valid `FILE` and `DELETE` frames, validates every target path atomically, and applies the changes.
-
----
 
 ## Install & CLI Usage
 
@@ -116,7 +108,6 @@ pbpaste | ctx unpack --dry-run
 pbpaste | ctx unpack
 ```
 
----
 
 ## Shell Aliases (`cpack` / `cunpack`)
 
@@ -155,7 +146,6 @@ cunpack --dry-run
 cunpack
 ```
 
----
 
 ## Programmatic ESM API
 
@@ -182,7 +172,6 @@ const { written, deleted } = unpack(llmResponseText, {
 })
 ```
 
----
 
 ## Security Model
 
@@ -192,7 +181,6 @@ const { written, deleted } = unpack(llmResponseText, {
 - **Disobedient Fence Guard**: If an LLM disobeys instructions and wraps a non-Markdown file body in a single outer ```` ```lang ... ``` ```` block, `unpack` peels that outer fence automatically while leaving `.md` files 100% untouched.
 - **Binary & Symlink Skipping**: Null-byte (`0x00`) files and symlinks are skipped during `pack` so binary blobs and external files never leak into prompts.
 
----
 
 ## License
 
