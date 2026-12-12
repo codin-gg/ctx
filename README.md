@@ -1,4 +1,12 @@
 # `@codin-gg/ctx`
+[![ci](https://img.shields.io/github/actions/workflow/status/codin-gg/ctx/ci.yml?style=flat-square&label=ci)](https://github.com/codin-gg/ctx/actions/workflows/ci.yml)
+[![cd](https://img.shields.io/github/actions/workflow/status/codin-gg/ctx/cd.yml?style=flat-square&label=cd)](https://github.com/codin-gg/ctx/actions/workflows/cd.yml)
+[![dependencies](https://img.shields.io/badge/dependencies-0-blue.svg?style=flat-square&colorB=44CC11)](package.json)
+[![linter](https://img.shields.io/badge/style-neostandard-brightgreen.svg?style=flat-square)](https://github.com/neostandard/neostandard)
+[![coverage](https://img.shields.io/coverallsCoverage/github/codin-gg/ctx?branch=main&style=flat-square)](https://coveralls.io/github/codin-gg/ctx?branch=main)
+[![node](https://img.shields.io/badge/node-18%2B-blue.svg?style=flat-square)](https://nodejs.org/docs/latest-v18.x/api)
+[![version](https://img.shields.io/npm/v/%40codin-gg%2Fctx.svg?style=flat-square&colorB=007EC6)](https://www.npmjs.com/package/@codin-gg/ctx)
+[![license](https://img.shields.io/badge/license-0BSD-blue.svg?style=flat-square&colorB=007EC6)](https://spdx.org/licenses/0BSD)
 
 Deterministic, zero-dependency, nonce-framed repository packer and safe LLM response unpacker for clipboard workflows.
 
@@ -51,7 +59,7 @@ When the LLM responds—even if it wraps its answer in conversational prose, CRL
 
 ## Install & CLI Usage
 
-Requires **Node.js `>= 22.0.0`**. Zero npm dependencies.
+Requires **Node.js `>= 18.0.0`**. Zero npm dependencies.
 
 ```sh
 npm install -g @codin-gg/ctx
