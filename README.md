@@ -1,0 +1,161 @@
+# `@codin-gg/ctx`
+
+Deterministic, zero-dependency, nonce-framed repository packer and safe LLM response unpacker for clipboard workflows.
+
+Move entire Git working trees—or targeted subsets—between your local disk and browser LLMs (Gemini Web, AI Studio, Claude, ChatGPT) without Markdown fence corruption or shell execution.
+
+---
+
+## Why Heredocs and Markdown Fences Fail
+
+Clipboard round-trips between a local repo and a web chat UI fail in three predictable ways:
+
+1. **Shell heredocs (`cat << 'EOF'`) collide and execute untrusted code.** Any test or source file containing `EOF` prematurely terminates the heredoc, and piping raw LLM output into `sh` turns every hallucinated backtick or prompt injection into arbitrary code execution.
+2. **Markdown fences (`` ``` ``) cannot nest reliably.** Packing `.md` documentation, nested JS template literals, or code examples splits outer fences in half. Worse, browser "Copy" buttons routinely strip or mangle outer code blocks.
+3. **Naive directory dumps ignore Git state.** Globbing files without Git awareness sweeps up `node_modules/`, build artifacts, `.git/info/exclude` secrets, and binary blobs.
+
+`@codin-gg/ctx` replaces both with a MIME-style cryptographic nonce boundary (`@@CTX_<6-hex>@@`). Every snapshot mints a fresh 24-bit hex tag, packs Git-visible UTF-8 files plus a strict output contract to `stdout`, and unpacks conversational or Markdown-polluted responses from `stdin` straight onto disk using pure `node:fs` calls.
+
+---
+
+## Wire Grammar
+
+```text
+# SNAPSHOT: my-repo
+# FILES (2):
+# - README.md
+# - src/index.js
+
+@@CTX_a1b2c3@@ FILE README.md
+# my-repo
+@@CTX_a1b2c3@@ END
+
+@@CTX_a1b2c3@@ FILE src/index.js
+export const ok = true
+@@CTX_a1b2c3@@ END
+
+# OUTPUT PROTOCOL (STRICT)
+Emit ONLY created, modified, or deleted files (no Markdown code fences, tags at column 0):
+  @@CTX_a1b2c3@@ FILE <posix/relative/path>
+  <full file content>
+  @@CTX_a1b2c3@@ END
+  @@CTX_a1b2c3@@ DELETE <posix/relative/path>
+
+# TASK
+Add input validation to src/index.js
+```
+
+When the LLM responds—even if it wraps its answer in conversational prose, CRLF line endings, or disobedient inner ```` ```js ```` fences—`ctx unpack` extracts only valid `FILE` and `DELETE` frames, validates every target path atomically, and applies the changes.
+
+---
+
+## Install & CLI Usage
+
+Requires **Node.js `>= 22.0.0`**. Zero npm dependencies.
+
+```sh
+npm install -g @codin-gg/ctx
+# or run directly:
+npx @codin-gg/ctx --help
+```
+
+### Pack a repository snapshot
+
+`ctx` writes **only** the wire payload to `stdout` and emits human diagnostics to `stderr`, keeping `ctx | pbcopy` 100% clean:
+
+```sh
+# Pack entire Git working tree (tracked + untracked, respecting .gitignore & .git/info/exclude)
+ctx | pbcopy
+
+# Pack specific paths with a task prompt
+ctx src/ test/ -m "Fix off-by-one in parser and add regression test" | pbcopy
+
+# Explicit subcommand and deterministic nonce
+ctx pack README.md src/index.js --nonce a1b2c3
+```
+
+### Unpack an LLM response
+
+Copy the full LLM reply (prose and all) and pipe it into `ctx unpack`:
+
+```sh
+# Preview writes and deletions without touching disk
+pbpaste | ctx unpack --dry-run
+
+# Apply atomically onto disk
+pbpaste | ctx unpack
+```
+
+---
+
+## Shell Aliases (`cpack` / `cunpack`)
+
+### `zsh` (`~/.zshrc`)
+
+```zsh
+alias cpack='ctx pack'
+cunpack() { pbpaste | ctx unpack "$@" }
+```
+
+Usage:
+
+```zsh
+cpack src/ -m "Extract state machine" | pbcopy
+cunpack --dry-run
+cunpack
+```
+
+### `fish` (`~/.config/fish/config.fish`)
+
+```fish
+function cpack
+    ctx pack $argv | pbcopy
+end
+
+function cunpack
+    pbpaste | ctx unpack $argv
+end
+```
+
+Usage:
+
+```fish
+cpack src/ -m "Extract state machine"
+cunpack --dry-run
+cunpack
+```
+
+---
+
+## Programmatic ESM API
+
+```js
+import { pack, unpack } from '@codin-gg/ctx'
+
+const { output, files, skippedBinary, tag } = pack({
+  cwd: process.cwd(),
+  paths: ['src/'],
+  task: 'Simplify error handling'
+})
+
+const { written, deleted } = unpack(llmResponseText, {
+  cwd: process.cwd(),
+  dryRun: false
+})
+```
+
+---
+
+## Security Model
+
+- **Zero Shell Execution**: `pack` invokes `execFileSync('git', ['ls-files', ...])` without a shell; `unpack` uses pure `node:fs` calls. LLM output is never evaluated.
+- **Atomic Pre-Validation**: Every `FILE` and `DELETE` path is validated in memory before any directory is created or any file is written or deleted. Empty paths, null bytes, absolute paths (`/etc/passwd`), `..` traversal escaping `cwd`, symlinks, and `.git` / `.git/*` targets abort the entire batch with zero disk mutations.
+- **Self-Packing & Nested Snapshot Immunity**: `unpack` scans sequentially and pairs each `@@CTX_<hex>@@ FILE <path>` header solely with its matching `@@CTX_<same-hex>@@ END` line. Nested snapshots with different nonces and literal `@@CTX_<any>@@ DELETE ...` strings inside file bodies (such as tests or this README) remain inert data.
+- **Disobedient Fence Guard**: If an LLM disobeys instructions and wraps a non-Markdown file body in a single outer ```` ```lang ... ``` ```` block, `unpack` peels that outer fence automatically while leaving `.md` files 100% untouched.
+- **Binary & Symlink Skipping**: Null-byte (`0x00`) files and symlinks are skipped during `pack` so binary blobs and external files never leak into prompts.
+
+---
+
+## License
+
+[MIT](./LICENSE) © Ivo Putzer
