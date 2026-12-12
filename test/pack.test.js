@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+import { pack } from '../src/index.js'
+
+function withTmp (fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'ctx-pack-'))
+  try {
+    return fn(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function initGit (cwd) {
+  execFileSync('git', ['init', '-q'], { cwd })
+  execFileSync('git', ['config', 'user.email', 'test@codin.gg'], { cwd })
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd })
+}
+
+test('pack discovers tracked + untracked files and respects gitignore & info/exclude', () => {
+  withTmp((cwd) => {
+    initGit(cwd)
+    mkdirSync(join(cwd, 'src'), { recursive: true })
+    mkdirSync(join(cwd, 'dist'), { recursive: true })
+    writeFileSync(join(cwd, '.gitignore'), 'dist/\n')
+    writeFileSync(join(cwd, '.git/info/exclude'), 'secret.env\n')
+    writeFileSync(join(cwd, 'README.md'), '# Hello\n')
+    writeFileSync(join(cwd, 'src/a.js'), 'export const a = 1\n')
+    writeFileSync(join(cwd, 'src/untracked.js'), 'export const u = 2')
+    writeFileSync(join(cwd, 'dist/bundle.js'), 'ignored')
+    writeFileSync(join(cwd, 'secret.env'), 'TOKEN=123')
+    execFileSync('git', ['add', 'README.md', 'src/a.js', '.gitignore'], { cwd })
+
+    const res = pack({ cwd, nonce: 'a1b2c3', task: 'Refactor exports' })
+    assert.equal(res.tag, '@@CTX_a1b2c3@@')
+    assert.deepEqual(res.files, ['.gitignore', 'README.md', 'src/a.js', 'src/untracked.js'])
+    assert.deepEqual(res.skippedBinary, [])
+    assert.match(res.output, /^# SNAPSHOT: /)
+    assert.match(res.output, /@@CTX_a1b2c3@@ FILE src\/untracked\.js\nexport const u = 2\n@@CTX_a1b2c3@@ END/)
+    assert.match(res.output, /# OUTPUT PROTOCOL \(STRICT\)/)
+    assert.match(res.output, /# TASK\nRefactor exports/)
+  })
+})
+
+test('pack filters by path prefix/exact match and skips missing & binary files', () => {
+  withTmp((cwd) => {
+    initGit(cwd)
+    mkdirSync(join(cwd, 'src/sub'), { recursive: true })
+    writeFileSync(join(cwd, 'README.md'), 'docs\n')
+    writeFileSync(join(cwd, 'src/index.js'), 'main\n')
+    writeFileSync(join(cwd, 'src/sub/util.js'), 'util\n')
+    writeFileSync(join(cwd, 'src/logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x47]))
+    writeFileSync(join(cwd, 'src/gone.js'), 'temp\n')
+    execFileSync('git', ['add', '.'], { cwd })
+    rmSync(join(cwd, 'src/gone.js'))
+
+    const res = pack({ cwd, paths: ['src/'], nonce: '00ff11' })
+    assert.deepEqual(res.files, ['src/index.js', 'src/sub/util.js'])
+    assert.deepEqual(res.skippedBinary, ['src/logo.png'])
+    assert.ok(!res.output.includes('README.md'))
+    assert.ok(!res.output.includes('logo.png'))
+
+    const exact = pack({ cwd, paths: ['README.md'], nonce: '00ff11' })
+    assert.deepEqual(exact.files, ['README.md'])
+    assert.throws(() => pack({ cwd, nonce: 'XYZ' }), /Invalid nonce/)
+  })
+})
+
+test('pack falls back to fs walk outside Git and ignores .git and node_modules', () => {
+  withTmp((cwd) => {
+    mkdirSync(join(cwd, 'node_modules/pkg'), { recursive: true })
+    mkdirSync(join(cwd, 'lib'), { recursive: true })
+    writeFileSync(join(cwd, 'node_modules/pkg/index.js'), 'skip')
+    writeFileSync(join(cwd, 'lib/core.js'), 'keep\n')
+    writeFileSync(join(cwd, 'root.txt'), 'top\n')
+
+    const res = pack({ cwd })
+    assert.match(res.tag, /^@@CTX_[0-9a-f]{6}@@$/)
+    assert.deepEqual(res.files, ['lib/core.js', 'root.txt'])
+  })
+})

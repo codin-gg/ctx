@@ -1,0 +1,95 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { pack, unpack } from '../src/index.js'
+
+function withTmp (fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'ctx-unpack-'))
+  try {
+    return fn(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('round-trips pack -> unpack and strips disobedient fences only on non-md files', () => {
+  withTmp((src) => withTmp((dst) => {
+    mkdirSync(join(src, 'src'), { recursive: true })
+    writeFileSync(join(src, 'src/mod.js'), 'export const n = 42\n')
+    writeFileSync(join(src, 'empty.txt'), '')
+    const snap = pack({ cwd: src, nonce: 'abcdef' })
+    const res1 = unpack(snap.output, { cwd: dst })
+    assert.deepEqual(res1, { written: ['empty.txt', 'src/mod.js'], deleted: [] })
+    assert.equal(readFileSync(join(dst, 'src/mod.js'), 'utf8'), 'export const n = 42\n')
+    assert.equal(readFileSync(join(dst, 'empty.txt'), 'utf8'), '')
+
+    const dirty = [
+      'Sure! Here are your changes:\r\n```',
+      '@@CTX_123456@@ FILE src/mod.js',
+      '```javascript',
+      'export const n = 99',
+      '```',
+      '@@CTX_123456@@ END',
+      '@@CTX_123456@@ FILE NOTES.md',
+      '```sh',
+      'npm test',
+      '```',
+      '@@CTX_123456@@ END',
+      '@@CTX_123456@@ DELETE empty.txt',
+      '```\r\nHope this helps!'
+    ].join('\r\n')
+
+    const res2 = unpack(dirty, { cwd: dst })
+    assert.deepEqual(res2, { written: ['src/mod.js', 'NOTES.md'], deleted: ['empty.txt'] })
+    assert.equal(readFileSync(join(dst, 'src/mod.js'), 'utf8'), 'export const n = 99\n')
+    assert.equal(readFileSync(join(dst, 'NOTES.md'), 'utf8'), '```sh\nnpm test\n```\n')
+    assert.equal(existsSync(join(dst, 'empty.txt')), false)
+  }))
+})
+
+test('self-packing immunity: nested nonces and fake DELETE lines inside FILE body stay inert', () => {
+  withTmp((cwd) => {
+    writeFileSync(join(cwd, 'package.json'), '{"keep":true}\n')
+    const payload = [
+      '@@CTX_aaaaaa@@ FILE fixtures/sample.txt',
+      '@@CTX_bbbbbb@@ FILE inner.js',
+      'const x = 1',
+      '@@CTX_bbbbbb@@ END',
+      '@@CTX_aaaaaa@@ DELETE package.json',
+      '@@CTX_bbbbbb@@ DELETE package.json',
+      '@@CTX_aaaaaa@@ END'
+    ].join('\n')
+
+    const res = unpack(payload, { cwd })
+    assert.deepEqual(res, { written: ['fixtures/sample.txt'], deleted: [] })
+    assert.equal(existsSync(join(cwd, 'package.json')), true)
+    assert.equal(existsSync(join(cwd, 'inner.js')), false)
+    assert.match(readFileSync(join(cwd, 'fixtures/sample.txt'), 'utf8'), /DELETE package\.json/)
+  })
+})
+
+test('security: rejects traversal, absolute, .git, enforces atomic rollback, dryRun, and empty failure', () => {
+  withTmp((cwd) => {
+    for (const bad of ['../evil.js', '/etc/passwd', '.git/config', '.git', 'a/../../out']) {
+      const input = [
+        '@@CTX_112233@@ FILE safe.txt',
+        'should not write',
+        '@@CTX_112233@@ END',
+        `@@CTX_112233@@ FILE ${bad}`,
+        'boom',
+        '@@CTX_112233@@ END'
+      ].join('\n')
+      assert.throws(() => unpack(input, { cwd }), /Unsafe|Invalid|path/i)
+      assert.equal(existsSync(join(cwd, 'safe.txt')), false)
+    }
+
+    assert.throws(() => unpack('@@CTX_112233@@ DELETE .git/HEAD', { cwd }), /Unsafe|Invalid|path/i)
+    assert.throws(() => unpack('Just conversational prose, zero blocks.', { cwd }), /No @@CTX/)
+
+    const dry = unpack('@@CTX_112233@@ FILE ok.txt\nhi\n@@CTX_112233@@ END', { cwd, dryRun: true })
+    assert.deepEqual(dry, { written: ['ok.txt'], deleted: [] })
+    assert.equal(existsSync(join(cwd, 'ok.txt')), false)
+  })
+})
