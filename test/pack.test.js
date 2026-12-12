@@ -8,11 +8,7 @@ import { pack } from '../src/index.js'
 
 function withTmp (fn) {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-pack-'))
-  try {
-    return fn(dir)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  try { return fn(dir) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 function initGit (cwd) {
@@ -20,7 +16,6 @@ function initGit (cwd) {
   execFileSync('git', ['config', 'user.email', 'test@codin.gg'], { cwd })
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd })
 }
-
 test('pack discovers tracked + untracked files and respects gitignore & info/exclude', () => {
   withTmp((cwd) => {
     initGit(cwd)
@@ -105,4 +100,20 @@ test('pack handles empty directory, git symlinks, nonce collisions, and defaults
     assert.equal(idx, 2)
   })
   assert.ok(Array.isArray(pack().files))
+})
+
+test('pack excludes lockfiles by default, allows override/includeLocks, and applies ignore globs', () => {
+  withTmp((cwd) => {
+    mkdirSync(join(cwd, 'build'), { recursive: true })
+    mkdirSync(join(cwd, 'test/sub'), { recursive: true })
+    for (const f of ['src.js', 'a1.log', 'package-lock.json', 'yarn.lock', 'eslint.config.js', 'a.snap', 'build/out.js', 'test/x.bak', 'test/sub/y.bak']) {
+      writeFileSync(join(cwd, f), 'x\n')
+    }
+    assert.ok(!pack({ cwd }).files.includes('package-lock.json'))
+    assert.ok(!pack({ cwd }).files.includes('yarn.lock'))
+    assert.ok(pack({ cwd, includeLocks: true }).files.includes('package-lock.json'))
+    assert.deepEqual(pack({ cwd, paths: ['package-lock.json'] }).files, ['package-lock.json'])
+    const filtered = pack({ cwd, ignore: ['build/,*.snap', 'eslint.config.js', 'test/**/*.bak', 'a?.log'] })
+    assert.deepEqual(filtered.files, ['src.js'])
+  })
 })

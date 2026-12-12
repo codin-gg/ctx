@@ -3,6 +3,25 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
+const LOCKFILES = new Set([
+  'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml',
+  'bun.lock', 'bun.lockb', 'Cargo.lock', 'Gemfile.lock', 'composer.lock', 'poetry.lock', 'uv.lock'
+])
+const GLOB_TOKENS = { '**/': '(?:.+/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' }
+
+function compileIgnores (patterns) {
+  return patterns
+    .flatMap((p) => String(p).split(','))
+    .map((p) => p.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((pat) => {
+      if (!/[*?]/.test(pat)) return (rel) => rel === pat || rel.startsWith(`${pat}/`)
+      const body = pat.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (m) => GLOB_TOKENS[m] ?? `\\${m}`)
+      const re = new RegExp(`^${body}$`)
+      return pat.includes('/') ? (rel) => re.test(rel) : (rel) => re.test(basename(rel))
+    })
+}
+
 function walkFallback (root, prefix = '') {
   const out = []
   for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
@@ -26,7 +45,7 @@ function discoverFiles (root) {
   }
 }
 
-export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}) {
+export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLocks = false, task = '', nonce } = {}) {
   const root = resolve(cwd)
   const mint = typeof nonce === 'function'
     ? nonce
@@ -39,9 +58,11 @@ export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}
   const filters = paths
     .map((p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
     .filter((p) => p && p !== '.')
+  const ignored = compileIgnores(ignore)
 
   const candidates = discoverFiles(root)
     .filter((rel) => filters.length === 0 || filters.some((f) => rel === f || rel.startsWith(`${f}/`)))
+    .filter((rel) => (includeLocks || !LOCKFILES.has(basename(rel)) || filters.includes(rel)) && !ignored.some((fn) => fn(rel)))
     .sort()
 
   const files = []
@@ -50,13 +71,11 @@ export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}
 
   for (const rel of candidates) {
     const full = join(root, rel)
-    let st
     try {
-      st = lstatSync(full)
+      if (!lstatSync(full).isFile()) continue
     } catch {
       continue
     }
-    if (!st.isFile()) continue
     const buf = readFileSync(full)
     if (buf.includes(0)) {
       skippedBinary.push(rel)
@@ -64,26 +83,22 @@ export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}
     }
     files.push(rel)
     const text = buf.toString('utf8')
-    const body = text.length === 0 || text.endsWith('\n') ? text : `${text}\n`
-    entries.push({ rel, body })
+    entries.push({ rel, body: text.length === 0 || text.endsWith('\n') ? text : `${text}\n` })
   }
 
   let tag
   if (mint) {
-    do {
-      tag = `@@CTX_${mint()}@@`
-    } while (entries.some((e) => e.body.includes(tag)))
+    do { tag = `@@CTX_${mint()}@@` } while (entries.some((e) => e.body.includes(tag)))
   } else {
     tag = `@@CTX_${nonce}@@`
     const hit = entries.find((e) => e.body.includes(tag))
     if (hit) throw new Error(`Nonce collision: ${hit.rel} contains ${tag}`)
   }
-  const blocks = entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`)
 
   const manifest = files.map((f) => `# - ${f}`).join('\n')
   const sections = [
     [`# SNAPSHOT: ${basename(root)}`, `# FILES (${files.length}):`, ...(manifest ? [manifest] : [])].join('\n'),
-    ...blocks,
+    ...entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`),
     [
       '# OUTPUT PROTOCOL (STRICT)',
       'Emit ONLY created, modified, or deleted files (no Markdown code fences, tags at column 0):',
