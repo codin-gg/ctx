@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -8,26 +8,18 @@ import { spawnSync } from 'node:child_process'
 const BIN = new URL('../bin/ctx.js', import.meta.url).pathname
 
 function runCli (args, { cwd, input } = {}) {
-  return spawnSync(process.execPath, [BIN, ...args], {
-    cwd,
-    input,
-    encoding: 'utf8'
-  })
+  return spawnSync(process.execPath, [BIN, ...args], { cwd, input, encoding: 'utf8' })
 }
 
 function withTmp (fn) {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-cli-'))
-  try {
-    return fn(dir)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  try { return fn(dir) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('cli pack keeps stdout 100% pure wire format and logs summary to stderr', () => {
   withTmp((cwd) => {
     writeFileSync(join(cwd, 'app.js'), 'console.log(1)\n')
-    const res = runCli(['--nonce', 'cafef0', '-m', 'Add tests'], { cwd })
+    const res = runCli(['--nonce', 'cafef0', '--message', 'Add tests'], { cwd })
     assert.equal(res.status, 0)
     assert.match(res.stdout, /^# SNAPSHOT: /)
     assert.match(res.stdout, /@@CTX_cafef0@@ FILE app\.js\nconsole\.log\(1\)\n@@CTX_cafef0@@ END/)
@@ -37,7 +29,7 @@ test('cli pack keeps stdout 100% pure wire format and logs summary to stderr', (
   })
 })
 
-test('cli unpack applies stdin changes, supports --dry-run, and exits 1 on bad or empty input', () => {
+test('cli unpack previews unified git diff on --dry-run, applies stdin changes, and exits 1 on errors', () => {
   withTmp((cwd) => {
     writeFileSync(join(cwd, 'old.txt'), 'bye\n')
     const payload = [
@@ -49,6 +41,10 @@ test('cli unpack applies stdin changes, supports --dry-run, and exits 1 on bad o
 
     const dry = runCli(['unpack', '--dry-run'], { cwd, input: payload })
     assert.equal(dry.status, 0)
+    assert.equal(dry.stdout, '')
+    assert.match(dry.stderr, /diff --git a\/src\/new\.js b\/src\/new\.js/)
+    assert.match(dry.stderr, /diff --git a\/old\.txt b\/old\.txt/)
+    assert.match(dry.stderr, /\[dry-run\] 1 to write, 1 to delete/)
     assert.equal(existsSync(join(cwd, 'src/new.js')), false)
     assert.equal(existsSync(join(cwd, 'old.txt')), true)
 
@@ -60,44 +56,45 @@ test('cli unpack applies stdin changes, supports --dry-run, and exits 1 on bad o
     assert.equal(readFileSync(join(cwd, 'src/new.js'), 'utf8'), 'export default 1\n')
     assert.equal(existsSync(join(cwd, 'old.txt')), false)
 
-    const empty = runCli(['unpack'], { cwd, input: 'nothing here' })
-    assert.equal(empty.status, 1)
-
-    const evil = runCli(['unpack'], { cwd, input: '@@CTX_dead01@@ DELETE ../outside' })
-    assert.equal(evil.status, 1)
+    assert.equal(runCli(['unpack'], { cwd, input: 'nothing here' }).status, 1)
+    assert.equal(runCli(['unpack'], { cwd, input: '@@CTX_dead01@@ DELETE ../outside' }).status, 1)
+    assert.equal(runCli(['unpack'], { cwd, input: '@@CTX_dead01@@ FILE cut.js\nx' }).status, 1)
   })
 })
 
-test('cli --help prints usage and exits 0', () => {
+test('cli --help prints usage including -I and -L and exits 0', () => {
   const res = runCli(['--help'])
   assert.equal(res.status, 0)
   assert.match(res.stdout, /Usage: ctx/)
+  assert.match(res.stdout, /--include-locks/)
+  assert.match(res.stdout, /--ignore/)
 })
 
-test('cli handles pack flags, binary skips, multi-line unpack, and option errors', () => {
+test('cli handles -L/--include-locks, -I/--ignore globs, binary skips, and option errors', () => {
   withTmp((cwd) => {
-    writeFileSync(join(cwd, 'a.js'), '1\n')
-    writeFileSync(join(cwd, 'b.js'), '2\n')
+    mkdirSync(join(cwd, 'dist'), { recursive: true })
+    for (const f of ['a.js', 'b.js', 'package-lock.json', 'x.snap', 'y.bak', 'dist/out.js']) {
+      writeFileSync(join(cwd, f), '1\n')
+    }
     writeFileSync(join(cwd, 'bin.dat'), Buffer.from([0x00, 0x01]))
 
-    const packed = runCli(['pack', 'a.js', 'b.js', 'bin.dat', '--message=Do', '--nonce=abcdef'], { cwd })
-    assert.equal(packed.status, 0)
-    assert.match(packed.stderr, /packed 2 files \(@@CTX_abcdef@@\), skipped 1 binary/)
+    assert.ok(!runCli(['-m', 'msg'], { cwd }).stdout.includes('package-lock.json'))
+    assert.ok(runCli(['a.js'], { cwd }).stdout.includes('FILE a.js'))
+    assert.ok(runCli(['-L'], { cwd }).stdout.includes('package-lock.json'))
+    assert.ok(runCli(['--include-locks'], { cwd }).stdout.includes('package-lock.json'))
 
-    const payload = [
-      '@@CTX_abcdef@@ FILE empty.txt',
-      '@@CTX_abcdef@@ END',
-      '@@CTX_abcdef@@ FILE two.txt',
-      'line1',
-      'line2',
-      '@@CTX_abcdef@@ END'
-    ].join('\n')
+    const ig = runCli(['pack', '-I', 'dist,*.snap', '--ignore', '*.bak', '--ignore=b.js', '--message=Do', '--nonce=abcdef'], { cwd })
+    assert.equal(ig.status, 0)
+    assert.match(ig.stderr, /packed 1 file \(@@CTX_abcdef@@\), skipped 1 binary/)
+    assert.match(ig.stdout, /FILE a\.js/)
+
+    const payload = '@@CTX_abcdef@@ FILE empty.txt\n@@CTX_abcdef@@ END\n@@CTX_abcdef@@ FILE two.txt\n1\n2\n@@CTX_abcdef@@ END'
     const unpacked = runCli(['unpack'], { cwd, input: payload })
     assert.equal(unpacked.status, 0)
     assert.match(unpacked.stderr, /\+ wrote empty\.txt \(0 lines\)/)
     assert.match(unpacked.stderr, /\+ wrote two\.txt \(2 lines\)/)
 
-    for (const bad of [['-m'], ['--nonce'], ['--unknown'], ['unpack', '--unknown']]) {
+    for (const bad of [['-m'], ['-I'], ['--ignore'], ['--nonce'], ['--unknown'], ['unpack', '--unknown']]) {
       assert.equal(runCli(bad, { cwd }).status, 1)
     }
   })

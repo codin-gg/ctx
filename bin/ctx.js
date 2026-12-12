@@ -1,15 +1,22 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pack, unpack } from '../src/index.js'
+import { diffUnpack, pack, unpack } from '../src/index.js'
 
-const HELP = `Usage: ctx [pack] [paths...] [-m|--message "<task>"] [--nonce <6hex>]
+const HELP = `Usage: ctx [pack] [paths...] [-I|--ignore <pattern>] [-L|--include-locks] [-m|--message "<task>"] [--nonce <6hex>]
        ctx unpack [--dry-run]
        ctx -h | --help
 
 Commands:
   pack     Pack Git-aware snapshot + strict output contract to stdout (default)
   unpack   Validate and apply @@CTX_<hex>@@ blocks from stdin onto disk
+
+Options:
+  -I, --ignore <pattern>   Exclude path, prefix, or glob (repeatable, comma-separated)
+  -L, --include-locks      Include lockfiles excluded by default
+  -m, --message <task>     Append # TASK instructions to snapshot
+      --nonce <6hex>       Use deterministic 6-char lowercase hex nonce
+      --dry-run            Preview unified Git diff on stderr without modifying disk
 `
 
 async function readStdin () {
@@ -35,23 +42,25 @@ async function main (argv) {
     if (unknown) throw new Error(`Unknown option for unpack: ${unknown}`)
     const input = await readStdin()
     const cwd = process.cwd()
-    const { written, deleted } = unpack(input, { cwd, dryRun })
+    if (dryRun) {
+      const { written, deleted, diff } = diffUnpack(input, { cwd, color: Boolean(process.stderr.isTTY) })
+      process.stderr.write(diff)
+      process.stderr.write(`[dry-run] ${written.length} to write, ${deleted.length} to delete\n`)
+      return
+    }
+    const { written, deleted } = unpack(input, { cwd })
     for (const rel of written) {
-      if (dryRun) {
-        process.stderr.write(`[dry-run] + wrote ${rel}\n`)
-      } else {
-        const n = countLines(readFileSync(join(cwd, rel), 'utf8'))
-        process.stderr.write(`+ wrote ${rel} (${n} line${n === 1 ? '' : 's'})\n`)
-      }
+      const n = countLines(readFileSync(join(cwd, rel), 'utf8'))
+      process.stderr.write(`+ wrote ${rel} (${n} line${n === 1 ? '' : 's'})\n`)
     }
-    for (const rel of deleted) {
-      process.stderr.write(`${dryRun ? '[dry-run] ' : ''}- deleted ${rel}\n`)
-    }
+    for (const rel of deleted) process.stderr.write(`- deleted ${rel}\n`)
     return
   }
 
   const args = argv[0] === 'pack' ? argv.slice(1) : argv.slice()
   const paths = []
+  const ignore = []
+  let includeLocks = false
   let task = ''
   let nonce
   for (let i = 0; i < args.length; i++) {
@@ -61,6 +70,13 @@ async function main (argv) {
       task = args[++i]
     } else if (a.startsWith('--message=')) {
       task = a.slice('--message='.length)
+    } else if (a === '-I' || a === '--ignore') {
+      if (i + 1 >= args.length) throw new Error(`Missing value for ${a}`)
+      ignore.push(args[++i])
+    } else if (a.startsWith('--ignore=')) {
+      ignore.push(a.slice('--ignore='.length))
+    } else if (a === '-L' || a === '--include-locks') {
+      includeLocks = true
     } else if (a === '--nonce') {
       if (i + 1 >= args.length) throw new Error('Missing value for --nonce')
       nonce = args[++i]
@@ -73,7 +89,7 @@ async function main (argv) {
     }
   }
 
-  const res = pack({ cwd: process.cwd(), paths, task, nonce })
+  const res = pack({ cwd: process.cwd(), paths, ignore, includeLocks, task, nonce })
   process.stdout.write(res.output)
   const skip = res.skippedBinary.length ? `, skipped ${res.skippedBinary.length} binary` : ''
   process.stderr.write(`packed ${res.files.length} file${res.files.length === 1 ? '' : 's'} (${res.tag})${skip}\n`)
