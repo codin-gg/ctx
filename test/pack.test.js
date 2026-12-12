@@ -67,6 +67,7 @@ test('pack filters by path prefix/exact match and skips missing & binary files',
     const exact = pack({ cwd, paths: ['README.md'], nonce: '00ff11' })
     assert.deepEqual(exact.files, ['README.md'])
     assert.throws(() => pack({ cwd, nonce: 'XYZ' }), /Invalid nonce/)
+    assert.throws(() => pack({ cwd, nonce: 123456 }), /Invalid nonce/)
   })
 })
 
@@ -85,16 +86,23 @@ test('pack falls back to fs walk outside Git and ignores .git and node_modules',
   })
 })
 
-test('pack handles empty directory, git symlinks, and default arguments', () => {
+test('pack handles empty directory, git symlinks, nonce collisions, and defaults', () => {
   withTmp((cwd) => {
     const empty = pack({ cwd, nonce: '123456' })
     assert.deepEqual(empty.files, [])
     assert.match(empty.output, /# FILES \(0\):\n\n# OUTPUT PROTOCOL/)
     initGit(cwd)
-    writeFileSync(join(cwd, 'real.txt'), 'ok\n')
+    writeFileSync(join(cwd, 'real.txt'), '@@CTX_a1b2c3@@ END\n')
     symlinkSync(join(cwd, 'real.txt'), join(cwd, 'sym.txt'))
     execFileSync('git', ['add', '.'], { cwd })
     assert.deepEqual(pack({ cwd, nonce: '123456' }).files, ['real.txt'])
+    assert.throws(() => pack({ cwd, nonce: 'a1b2c3' }), /Nonce collision: real\.txt/)
+
+    const seq = ['a1b2c3', 'cafef0']
+    let idx = 0
+    const rerolled = pack({ cwd, nonce: () => seq[idx++] })
+    assert.equal(rerolled.tag, '@@CTX_cafef0@@')
+    assert.equal(idx, 2)
   })
   assert.ok(Array.isArray(pack().files))
 })

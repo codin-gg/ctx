@@ -28,11 +28,14 @@ function discoverFiles (root) {
 
 export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}) {
   const root = resolve(cwd)
-  const hex = nonce ?? randomBytes(3).toString('hex')
-  if (!/^[0-9a-f]{6}$/.test(hex)) {
-    throw new Error(`Invalid nonce "${hex}": expected 6 lowercase hex characters`)
+  const mint = typeof nonce === 'function'
+    ? nonce
+    : nonce === undefined
+      ? () => randomBytes(3).toString('hex')
+      : null
+  if (!mint && (typeof nonce !== 'string' || !/^[0-9a-f]{6}$/.test(nonce))) {
+    throw new Error(`Invalid nonce "${nonce}": expected 6 lowercase hex characters`)
   }
-  const tag = `@@CTX_${hex}@@`
   const filters = paths
     .map((p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
     .filter((p) => p && p !== '.')
@@ -43,7 +46,7 @@ export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}
 
   const files = []
   const skippedBinary = []
-  const blocks = []
+  const entries = []
 
   for (const rel of candidates) {
     const full = join(root, rel)
@@ -62,8 +65,20 @@ export function pack ({ cwd = process.cwd(), paths = [], task = '', nonce } = {}
     files.push(rel)
     const text = buf.toString('utf8')
     const body = text.length === 0 || text.endsWith('\n') ? text : `${text}\n`
-    blocks.push(`${tag} FILE ${rel}\n${body}${tag} END`)
+    entries.push({ rel, body })
   }
+
+  let tag
+  if (mint) {
+    do {
+      tag = `@@CTX_${mint()}@@`
+    } while (entries.some((e) => e.body.includes(tag)))
+  } else {
+    tag = `@@CTX_${nonce}@@`
+    const hit = entries.find((e) => e.body.includes(tag))
+    if (hit) throw new Error(`Nonce collision: ${hit.rel} contains ${tag}`)
+  }
+  const blocks = entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`)
 
   const manifest = files.map((f) => `# - ${f}`).join('\n')
   const sections = [
