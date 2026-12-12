@@ -90,7 +90,12 @@ test('security: rejects traversal, absolute, .git, enforces atomic rollback, dry
     assert.throws(() => unpack('@@CTX_112233@@ DELETE a\0b', { cwd }), /Unsafe empty/)
     assert.throws(() => unpack('Just conversational prose, zero blocks.', { cwd }), /No @@CTX/)
     assert.throws(() => unpack(null), /No @@CTX/)
-    assert.throws(() => unpack('@@CTX_112233@@ FILE unclosed.js\ncode', { cwd }), /No @@CTX/)
+    const trunc = '@@CTX_112233@@ FILE safe.js\nok\n@@CTX_112233@@ END\n@@CTX_112233@@ FILE cut.js\ncode'
+    assert.throws(() => unpack(trunc, { cwd }), /Unclosed @@CTX_112233@@ FILE block: cut\.js/)
+    assert.equal(existsSync(join(cwd, 'safe.js')), false)
+
+    const withPlaceholder = '@@CTX_112233@@ FILE <posix/relative/path>\n@@CTX_223344@@ FILE ok2.txt\ny\n@@CTX_223344@@ END'
+    assert.deepEqual(unpack(withPlaceholder, { cwd, dryRun: true }).written, ['ok2.txt'])
 
     writeFileSync(join(cwd, 'target.txt'), 'real\n')
     symlinkSync(join(cwd, 'target.txt'), join(cwd, 'link.txt'))

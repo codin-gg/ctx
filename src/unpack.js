@@ -39,8 +39,7 @@ function peelFence (body, relPath) {
   return inner
 }
 
-export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
-  const root = resolve(cwd)
+export function parseOps (input, root) {
   const lines = String(input ?? '').replace(/\r\n/g, '\n').split('\n')
   const ops = []
 
@@ -48,6 +47,7 @@ export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
     const fileMatch = /^@@CTX_([0-9a-f]{6})@@ FILE ([^\n]*)$/.exec(lines[i])
     if (fileMatch) {
       const [, nonce, rawPath] = fileMatch
+      const trimmed = rawPath.trim()
       const endRe = new RegExp(`^@@CTX_${nonce}@@ END[ \\t]*$`)
       let endIdx = -1
       for (let j = i + 1; j < lines.length; j++) {
@@ -56,14 +56,16 @@ export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
           break
         }
       }
-      if (endIdx !== -1) {
-        const relPath = validatePath(rawPath.trim(), root)
-        const slice = lines.slice(i + 1, endIdx)
-        const rawBody = slice.length === 0 ? '' : `${slice.join('\n')}\n`
-        ops.push({ type: 'write', relPath, content: peelFence(rawBody, relPath) })
-        i = endIdx
-        continue
+      if (endIdx === -1) {
+        if (trimmed === '<posix/relative/path>') continue
+        throw new Error(`Unclosed @@CTX_${nonce}@@ FILE block: ${trimmed}`)
       }
+      const relPath = validatePath(trimmed, root)
+      const slice = lines.slice(i + 1, endIdx)
+      const rawBody = slice.length === 0 ? '' : `${slice.join('\n')}\n`
+      ops.push({ type: 'write', relPath, content: peelFence(rawBody, relPath) })
+      i = endIdx
+      continue
     }
     const delMatch = /^@@CTX_([0-9a-f]{6})@@ DELETE ([^\n]*)$/.exec(lines[i])
     if (delMatch) {
@@ -74,7 +76,12 @@ export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
   if (ops.length === 0) {
     throw new Error('No @@CTX_<hex>@@ operations found in input')
   }
+  return ops
+}
 
+export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
+  const root = resolve(cwd)
+  const ops = parseOps(input, root)
   const written = []
   const deleted = []
   for (const op of ops) {
@@ -90,6 +97,5 @@ export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {
       deleted.push(op.relPath)
     }
   }
-
   return { written, deleted }
 }
