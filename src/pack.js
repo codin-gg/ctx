@@ -101,11 +101,13 @@ export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLoc
     ...entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`),
     [
       '# OUTPUT PROTOCOL (STRICT)',
-      'Emit ONLY created, modified, or deleted files (no Markdown code fences, tags at column 0):',
+      'Wrap your entire reply in one outer ~~~~text fence. Emit ONLY created, modified, or deleted files (tags at column 0, no inner code fences):',
+      '  ~~~~text',
       `  ${tag} FILE <posix/relative/path>`,
       '  <full file content>',
       `  ${tag} END`,
-      `  ${tag} DELETE <posix/relative/path>`
+      `  ${tag} DELETE <posix/relative/path>`,
+      '  ~~~~'
     ].join('\n')
   ]
   if (task && task.trim()) sections.push(`# TASK\n${task.trim()}`)

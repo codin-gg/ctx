@@ -43,11 +43,13 @@ export const ok = true
 @@CTX_a1b2c3@@ END
 
 # OUTPUT PROTOCOL (STRICT)
-Emit ONLY created, modified, or deleted files (no Markdown code fences, tags at column 0):
+Wrap your entire reply in one outer ~~~~text fence. Emit ONLY created, modified, or deleted files (tags at column 0, no inner code fences):
+  ~~~~text
   @@CTX_a1b2c3@@ FILE <posix/relative/path>
   <full file content>
   @@CTX_a1b2c3@@ END
   @@CTX_a1b2c3@@ DELETE <posix/relative/path>
+  ~~~~
 
 # TASK
 Add input validation to src/index.js
