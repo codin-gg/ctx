@@ -24,7 +24,7 @@ function withTmp (fn) {
   }
 }
 
-test('CLI pack keeps stdout 100% pure wire format and logs summary to stderr', () => {
+test('cli pack keeps stdout 100% pure wire format and logs summary to stderr', () => {
   withTmp((cwd) => {
     writeFileSync(join(cwd, 'app.js'), 'console.log(1)\n')
     const res = runCli(['--nonce', 'cafef0', '-m', 'Add tests'], { cwd })
@@ -37,7 +37,7 @@ test('CLI pack keeps stdout 100% pure wire format and logs summary to stderr', (
   })
 })
 
-test('CLI unpack applies stdin changes, supports --dry-run, and exits 1 on bad or empty input', () => {
+test('cli unpack applies stdin changes, supports --dry-run, and exits 1 on bad or empty input', () => {
   withTmp((cwd) => {
     writeFileSync(join(cwd, 'old.txt'), 'bye\n')
     const payload = [
@@ -68,7 +68,7 @@ test('CLI unpack applies stdin changes, supports --dry-run, and exits 1 on bad o
   })
 })
 
-test('CLI --help prints usage and exits 0', () => {
+test('cli --help prints usage and exits 0', () => {
   const res = runCli(['--help'])
   assert.equal(res.status, 0)
   assert.match(res.stdout, /Usage: ctx/)
