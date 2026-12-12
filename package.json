@@ -1,6 +1,6 @@
 {
   "name": "@codin-gg/ctx",
-  "version": "0.1.0-draft.0",
+  "version": "0.1.0",
   "description": "Zero-dependency nonce-framed Git snapshot packer and safe LLM response unpacker",
   "type": "module",
   "license": "0BSD",
@@ -12,6 +12,23 @@
     "ctx": "./bin/ctx.js"
   },
   "exports": "./src/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codin-gg/ctx.git"
+  },
+  "bugs": {
+    "url": "https://github.com/codin-gg/ctx/issues"
+  },
+  "homepage": "https://github.com/codin-gg/ctx#readme",
+  "keywords": [
+    "ctx",
+    "llm",
+    "clipboard",
+    "git",
+    "snapshot",
+    "context",
+    "cli"
+  ],
   "files": [
     "bin",
     "src",
