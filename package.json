@@ -19,7 +19,12 @@
     "LICENSE"
   ],
   "scripts": {
+    "lint": "eslint",
     "test": "node --test",
-    "lint": "npx --yes standard"
+    "lcov": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "neostandard": "^0.14.2"
   }
 }
