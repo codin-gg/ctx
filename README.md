@@ -22,7 +22,7 @@ Clipboard round-trips between a local repo and a web chat UI fail in three predi
 2. **Markdown fences (`` ``` ``) cannot nest reliably.** Packing `.md` documentation, nested JS template literals, or code examples splits outer fences in half. Worse, browser "Copy" buttons routinely strip or mangle outer code blocks.
 3. **Naive directory dumps ignore Git state.** Globbing files without Git awareness sweeps up `node_modules/`, build artifacts, `.git/info/exclude` secrets, and binary blobs.
 
-`@codin-gg/ctx` replaces both with a MIME-style cryptographic nonce boundary (`@@CTX_<6-hex>@@`). Every snapshot mints a fresh 24-bit hex tag, packs Git-visible UTF-8 files plus a strict output contract to `stdout`, and unpacks conversational or Markdown-polluted responses from `stdin` straight onto disk using pure `node:fs` calls.
+`@codin-gg/ctx` replaces all three with a MIME-style cryptographic nonce boundary (`@@CTX_<6-hex>@@`). Every snapshot mints a fresh collision-free 24-bit hex tag, packs Git-visible UTF-8 files plus a strict output contract to `stdout`, and unpacks conversational or Markdown-polluted responses from `stdin` straight onto disk using pure `node:fs` calls.
 
 ---
 
@@ -59,7 +59,7 @@ When the LLM responds—even if it wraps its answer in conversational prose, CRL
 
 ## Install & CLI Usage
 
-Requires **Node.js `>= 18.0.0`**. Zero npm dependencies.
+Requires **Node.js `>= 18.0.0`**. Zero runtime dependencies.
 
 ```sh
 npm install -g @codin-gg/ctx
@@ -79,7 +79,7 @@ ctx | pbcopy
 ctx src/ test/ -m "Fix off-by-one in parser and add regression test" | pbcopy
 
 # Explicit subcommand and deterministic nonce
-ctx pack README.md src/index.js --nonce a1b2c3
+ctx pack README.md src/index.js --nonce cafef0
 ```
 
 ### Unpack an LLM response
