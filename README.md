@@ -26,6 +26,18 @@ Clipboard round-trips between a local repo and a web chat UI fail in three predi
 
 ---
 
+## Why Not Just Use `git diff` and `git apply`?
+
+On paper (for humans with calculators), `git apply` looks way more elegant and token-efficient. Against an actual LLM and a browser clipboard, raw `git diff` falls apart for three infuriating reasons:
+
+1. **LLMs can't count line numbers to save their lives (`@@ -42,7 +42,9 @@`).** `git apply` strictly checks every hunk's line math (`7` old lines, `9` new lines). LLMs stream tokens top-to-bottom—they have to guess the `@@ -42,7 +42,9 @@` header *before* they finish writing the hunk body. Add or drop a single blank line mid-hunk and `git apply` screams `error: corrupt patch` and aborts the whole patch.
+2. **Browser clipboards murder whitespace.** Unified diffs require an exact leading space on every unchanged context line—including a single space (`" "`) on empty blank lines. Browser chat inputs routinely collapse leading spaces before `- foo` into Markdown bullets (turning an indented YAML context line into a `-` deletion!), while "Copy" buttons strip trailing spaces and turn `" "` into `""`, which `git apply` rejects on sight.
+3. **Fresh chats still need the full snapshot anyway.** Even if a model replied with a patch, `git diff` only describes deltas—you still need `ctx pack` to serialize the current repo state into your clipboard to start the conversation.
+
+That is why coding agents under the hood overwhelmingly favor whole-file blocks (or line-numberless search/replace) over raw unified diff hunks. With `ctx`, the model emits dead-simple whole-file `FILE` frames that don't require arithmetic, and `ctx unpack --dry-run` runs real local `git diff` on your machine so you still get clean human diff reviews before anything touches disk.
+
+---
+
 ## Wire Grammar
 
 ```text
