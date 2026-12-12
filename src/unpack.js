@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 function validatePath (rawPath, root) {
@@ -16,7 +16,6 @@ function validatePath (rawPath, root) {
   if (posixRel === '.git' || posixRel.startsWith('.git/') || posixRel.split('/').includes('.git')) {
     throw new Error(`Unsafe .git path: ${rawPath}`)
   }
-  const realRoot = realpathSync(root)
   let probe = root
   for (const part of posixRel.split('/')) {
     probe = join(probe, part)
@@ -28,12 +27,6 @@ function validatePath (rawPath, root) {
     }
     if (st.isSymbolicLink()) throw new Error(`Unsafe symlink target: ${rawPath}`)
   }
-  if (existsSync(probe)) {
-    const realRel = relative(realRoot, realpathSync(probe))
-    if (realRel.startsWith('..') || isAbsolute(realRel)) {
-      throw new Error(`Unsafe path outside root: ${rawPath}`)
-    }
-  }
   return posixRel
 }
 
@@ -43,7 +36,7 @@ function peelFence (body, relPath) {
   if (!match) return body
   const inner = match[1]
   if (/^```[ \t]*$/m.test(inner)) return body
-  return inner === '' || inner.endsWith('\n') ? inner : `${inner}\n`
+  return inner
 }
 
 export function unpack (input, { cwd = process.cwd(), dryRun = false } = {}) {

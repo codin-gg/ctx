@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pack, unpack } from '../src/index.js'
 
@@ -40,8 +40,7 @@ async function main (argv) {
       if (dryRun) {
         process.stderr.write(`[dry-run] + wrote ${rel}\n`)
       } else {
-        const full = join(cwd, rel)
-        const n = existsSync(full) ? countLines(readFileSync(full, 'utf8')) : 0
+        const n = countLines(readFileSync(join(cwd, rel), 'utf8'))
         process.stderr.write(`+ wrote ${rel} (${n} line${n === 1 ? '' : 's'})\n`)
       }
     }
