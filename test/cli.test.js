@@ -73,3 +73,32 @@ test('cli --help prints usage and exits 0', () => {
   assert.equal(res.status, 0)
   assert.match(res.stdout, /Usage: ctx/)
 })
+
+test('cli handles pack flags, binary skips, multi-line unpack, and option errors', () => {
+  withTmp((cwd) => {
+    writeFileSync(join(cwd, 'a.js'), '1\n')
+    writeFileSync(join(cwd, 'b.js'), '2\n')
+    writeFileSync(join(cwd, 'bin.dat'), Buffer.from([0x00, 0x01]))
+
+    const packed = runCli(['pack', 'a.js', 'b.js', 'bin.dat', '--message=Do', '--nonce=abcdef'], { cwd })
+    assert.equal(packed.status, 0)
+    assert.match(packed.stderr, /packed 2 files \(@@CTX_abcdef@@\), skipped 1 binary/)
+
+    const payload = [
+      '@@CTX_abcdef@@ FILE empty.txt',
+      '@@CTX_abcdef@@ END',
+      '@@CTX_abcdef@@ FILE two.txt',
+      'line1',
+      'line2',
+      '@@CTX_abcdef@@ END'
+    ].join('\n')
+    const unpacked = runCli(['unpack'], { cwd, input: payload })
+    assert.equal(unpacked.status, 0)
+    assert.match(unpacked.stderr, /\+ wrote empty\.txt \(0 lines\)/)
+    assert.match(unpacked.stderr, /\+ wrote two\.txt \(2 lines\)/)
+
+    for (const bad of [['-m'], ['--nonce'], ['--unknown'], ['unpack', '--unknown']]) {
+      assert.equal(runCli(bad, { cwd }).status, 1)
+    }
+  })
+})

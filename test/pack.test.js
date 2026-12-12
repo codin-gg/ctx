@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -77,9 +77,24 @@ test('pack falls back to fs walk outside Git and ignores .git and node_modules',
     writeFileSync(join(cwd, 'node_modules/pkg/index.js'), 'skip')
     writeFileSync(join(cwd, 'lib/core.js'), 'keep\n')
     writeFileSync(join(cwd, 'root.txt'), 'top\n')
+    symlinkSync(join(cwd, 'root.txt'), join(cwd, 'link.txt'))
 
-    const res = pack({ cwd })
+    const res = pack({ cwd, paths: ['.'] })
     assert.match(res.tag, /^@@CTX_[0-9a-f]{6}@@$/)
     assert.deepEqual(res.files, ['lib/core.js', 'root.txt'])
   })
+})
+
+test('pack handles empty directory, git symlinks, and default arguments', () => {
+  withTmp((cwd) => {
+    const empty = pack({ cwd, nonce: '123456' })
+    assert.deepEqual(empty.files, [])
+    assert.match(empty.output, /# FILES \(0\):\n\n# OUTPUT PROTOCOL/)
+    initGit(cwd)
+    writeFileSync(join(cwd, 'real.txt'), 'ok\n')
+    symlinkSync(join(cwd, 'real.txt'), join(cwd, 'sym.txt'))
+    execFileSync('git', ['add', '.'], { cwd })
+    assert.deepEqual(pack({ cwd, nonce: '123456' }).files, ['real.txt'])
+  })
+  assert.ok(Array.isArray(pack().files))
 })

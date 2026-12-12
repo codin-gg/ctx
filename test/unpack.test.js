@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pack, unpack } from '../src/index.js'
@@ -86,7 +86,22 @@ test('security: rejects traversal, absolute, .git, enforces atomic rollback, dry
     }
 
     assert.throws(() => unpack('@@CTX_112233@@ DELETE .git/HEAD', { cwd }), /Unsafe|Invalid|path/i)
+    assert.throws(() => unpack('@@CTX_112233@@ FILE   \nhi\n@@CTX_112233@@ END', { cwd }), /Unsafe empty/)
+    assert.throws(() => unpack('@@CTX_112233@@ DELETE a\0b', { cwd }), /Unsafe empty/)
     assert.throws(() => unpack('Just conversational prose, zero blocks.', { cwd }), /No @@CTX/)
+    assert.throws(() => unpack(null), /No @@CTX/)
+    assert.throws(() => unpack('@@CTX_112233@@ FILE unclosed.js\ncode', { cwd }), /No @@CTX/)
+
+    writeFileSync(join(cwd, 'target.txt'), 'real\n')
+    symlinkSync(join(cwd, 'target.txt'), join(cwd, 'link.txt'))
+    assert.throws(() => unpack('@@CTX_112233@@ DELETE link.txt', { cwd }), /Unsafe symlink/)
+
+    const nested = '@@CTX_112233@@ FILE nested.js\n```js\na\n```\n```js\nb\n```\n@@CTX_112233@@ END'
+    unpack(nested, { cwd })
+    assert.equal(readFileSync(join(cwd, 'nested.js'), 'utf8'), '```js\na\n```\n```js\nb\n```\n')
+
+    unpack('@@CTX_112233@@ FILE empty-fenced.js\n```js\n```\n@@CTX_112233@@ END', { cwd })
+    assert.equal(readFileSync(join(cwd, 'empty-fenced.js'), 'utf8'), '')
 
     const dry = unpack('@@CTX_112233@@ FILE ok.txt\nhi\n@@CTX_112233@@ END', { cwd, dryRun: true })
     assert.deepEqual(dry, { written: ['ok.txt'], deleted: [] })
