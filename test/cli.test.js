@@ -88,11 +88,12 @@ test('cli handles -L/--include-locks, -I/--ignore globs, binary skips, and optio
     assert.match(ig.stderr, /packed 1 file \(@@CTX_abcdef@@\), skipped 1 binary/)
     assert.match(ig.stdout, /FILE a\.js/)
 
-    const payload = '@@CTX_abcdef@@ FILE empty.txt\n@@CTX_abcdef@@ END\n@@CTX_abcdef@@ FILE two.txt\n1\n2\n@@CTX_abcdef@@ END'
+    const payload = '@@CTX_abcdef@@ FILE empty.txt\n@@CTX_abcdef@@ END\n@@CTX_abcdef@@ FILE two.txt\n1\n2\n@@CTX_abcdef@@ END\n@@CTX_abcdef@@ FILE gone.txt\nx\n@@CTX_abcdef@@ END\n@@CTX_abcdef@@ DELETE gone.txt'
     const unpacked = runCli(['unpack'], { cwd, input: payload })
     assert.equal(unpacked.status, 0)
     assert.match(unpacked.stderr, /\+ wrote empty\.txt \(0 lines\)/)
     assert.match(unpacked.stderr, /\+ wrote two\.txt \(2 lines\)/)
+    assert.match(unpacked.stderr, /- deleted gone\.txt/)
 
     for (const bad of [['-m'], ['-I'], ['--ignore'], ['--nonce'], ['--unknown'], ['unpack', '--unknown']]) {
       assert.equal(runCli(bad, { cwd }).status, 1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { diffUnpack, pack, unpack } from '../src/index.js'
 
@@ -50,7 +50,8 @@ async function main (argv) {
     }
     const { written, deleted } = unpack(input, { cwd })
     for (const rel of written) {
-      const n = countLines(readFileSync(join(cwd, rel), 'utf8'))
+      const full = join(cwd, rel)
+      const n = existsSync(full) ? countLines(readFileSync(full, 'utf8')) : 0
       process.stderr.write(`+ wrote ${rel} (${n} line${n === 1 ? '' : 's'})\n`)
     }
     for (const rel of deleted) process.stderr.write(`- deleted ${rel}\n`)
