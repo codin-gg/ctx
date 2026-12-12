@@ -82,5 +82,5 @@ async function main (argv) {
 
 main(process.argv.slice(2)).catch((err) => {
   process.stderr.write(`ctx: ${err.message}\n`)
-  process.exit(1)
+  process.exitCode = 1
 })
