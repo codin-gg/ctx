@@ -1,0 +1,25 @@
+{
+  "name": "@codin-gg/ctx",
+  "version": "0.1.0",
+  "description": "Zero-dependency nonce-framed Git snapshot packer and safe LLM response unpacker",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ivo Putzer <ivo.putzer@gmail.com>",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "ctx": "./bin/ctx.js"
+  },
+  "exports": "./src/index.js",
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "lint": "npx --yes standard"
+  }
+}
