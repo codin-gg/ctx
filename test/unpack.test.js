@@ -7,11 +7,7 @@ import { pack, unpack } from '../src/index.js'
 
 function withTmp (fn) {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-unpack-'))
-  try {
-    return fn(dir)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  try { return fn(dir) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('round-trips pack -> unpack and strips disobedient fences only on non-md files', () => {
@@ -73,14 +69,7 @@ test('self-packing immunity: nested nonces and fake DELETE lines inside FILE bod
 test('security: rejects traversal, absolute, .git, enforces atomic rollback, dryRun, and empty failure', () => {
   withTmp((cwd) => {
     for (const bad of ['../evil.js', '/etc/passwd', '.git/config', '.git', 'a/../../out']) {
-      const input = [
-        '@@CTX_112233@@ FILE safe.txt',
-        'should not write',
-        '@@CTX_112233@@ END',
-        `@@CTX_112233@@ FILE ${bad}`,
-        'boom',
-        '@@CTX_112233@@ END'
-      ].join('\n')
+      const input = `@@CTX_112233@@ FILE safe.txt\nno\n@@CTX_112233@@ END\n@@CTX_112233@@ FILE ${bad}\nx\n@@CTX_112233@@ END`
       assert.throws(() => unpack(input, { cwd }), /Unsafe|Invalid|path/i)
       assert.equal(existsSync(join(cwd, 'safe.txt')), false)
     }
@@ -94,8 +83,14 @@ test('security: rejects traversal, absolute, .git, enforces atomic rollback, dry
     assert.throws(() => unpack(trunc, { cwd }), /Unclosed @@CTX_112233@@ FILE block: cut\.js/)
     assert.equal(existsSync(join(cwd, 'safe.js')), false)
 
-    const withPlaceholder = '@@CTX_112233@@ FILE <posix/relative/path>\n@@CTX_223344@@ FILE ok2.txt\ny\n@@CTX_223344@@ END'
-    assert.deepEqual(unpack(withPlaceholder, { cwd, dryRun: true }).written, ['ok2.txt'])
+    const echoed = [
+      '~~~~text', '@@CTX_223344@@ FILE <posix/relative/path>', '<full file content>', '@@CTX_223344@@ END',
+      '@@CTX_223344@@ DELETE <posix/relative/path>', '@@CTX_223344@@ FILE <posix/relative/path>',
+      '@@CTX_223344@@ FILE ok2.txt', '~~~~yaml', '  - name: Check package payload', '~~~~', '@@CTX_223344@@ END', '~~~~'
+    ].join('\n')
+    assert.deepEqual(unpack(echoed, { cwd }), { written: ['ok2.txt'], deleted: [] })
+    assert.equal(readFileSync(join(cwd, 'ok2.txt'), 'utf8'), '  - name: Check package payload\n')
+    assert.equal(existsSync(join(cwd, '<posix')), false)
 
     writeFileSync(join(cwd, 'target.txt'), 'real\n')
     symlinkSync(join(cwd, 'target.txt'), join(cwd, 'link.txt'))

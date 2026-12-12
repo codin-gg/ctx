@@ -32,10 +32,10 @@ function validatePath (rawPath, root) {
 
 function peelFence (body, relPath) {
   if (relPath.toLowerCase().endsWith('.md')) return body
-  const match = /^```[^\n]*\n([\s\S]*?)```[ \t]*\n$/.exec(body)
+  const match = /^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\1[ \t]*\n$/.exec(body)
   if (!match) return body
-  const inner = match[1]
-  if (/^```[ \t]*$/m.test(inner)) return body
+  const [, fence, inner] = match
+  if (new RegExp(`^${fence}[ \\t]*$`, 'm').test(inner)) return body
   return inner
 }
 
@@ -48,6 +48,7 @@ export function parseOps (input, root) {
     if (fileMatch) {
       const [, nonce, rawPath] = fileMatch
       const trimmed = rawPath.trim()
+      if (trimmed === '<posix/relative/path>') continue
       const endRe = new RegExp(`^@@CTX_${nonce}@@ END[ \\t]*$`)
       let endIdx = -1
       for (let j = i + 1; j < lines.length; j++) {
@@ -57,7 +58,6 @@ export function parseOps (input, root) {
         }
       }
       if (endIdx === -1) {
-        if (trimmed === '<posix/relative/path>') continue
         throw new Error(`Unclosed @@CTX_${nonce}@@ FILE block: ${trimmed}`)
       }
       const relPath = validatePath(trimmed, root)
@@ -69,7 +69,9 @@ export function parseOps (input, root) {
     }
     const delMatch = /^@@CTX_([0-9a-f]{6})@@ DELETE ([^\n]*)$/.exec(lines[i])
     if (delMatch) {
-      ops.push({ type: 'delete', relPath: validatePath(delMatch[2].trim(), root) })
+      const trimmed = delMatch[2].trim()
+      if (trimmed === '<posix/relative/path>') continue
+      ops.push({ type: 'delete', relPath: validatePath(trimmed, root) })
     }
   }
 
