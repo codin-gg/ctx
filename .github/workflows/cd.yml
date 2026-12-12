@@ -24,9 +24,14 @@ jobs:
 
       - name: Check package payload
         run: |
-          FILES=$(npm pack --dry-run --json | jq -r '.[0].files[].path' | sort)
-          echo "$FILES"
-          echo "$FILES" | grep -vxE 'LICENSE|README\.md|bin/ctx\.js|package\.json|src/(index|pack|unpack)\.js' && exit 1 || true
+          ACTUAL=$(npm pack --dry-run --json | jq -r '.[0].files[].path' | LC_ALL=C sort)
+          EXPECTED=$(printf '%s\n' LICENSE README.md bin/ctx.js package.json src/index.js src/pack.js src/unpack.js | LC_ALL=C sort)
+          echo "$ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Package payload mismatch!" >&2
+            diff -u <(echo "$EXPECTED") <(echo "$ACTUAL") >&2 || true
+            exit 1
+          fi
 
       - name: Check npm version
         id: version
