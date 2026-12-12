@@ -93,8 +93,12 @@ test('security: rejects traversal, absolute, .git, enforces atomic rollback, dry
     assert.equal(existsSync(join(cwd, '<posix')), false)
 
     writeFileSync(join(cwd, 'target.txt'), 'real\n')
+    mkdirSync(join(cwd, 'existing-dir'), { recursive: true })
     symlinkSync(join(cwd, 'target.txt'), join(cwd, 'link.txt'))
     assert.throws(() => unpack('@@CTX_112233@@ DELETE link.txt', { cwd }), /Unsafe symlink/)
+    assert.throws(() => unpack('@@CTX_112233@@ DELETE existing-dir', { cwd }), /Unsafe directory conflict/)
+    assert.throws(() => unpack('@@CTX_112233@@ FILE target.txt/child.js\nx\n@@CTX_112233@@ END', { cwd }), /Unsafe directory conflict/)
+    assert.throws(() => unpack('@@CTX_112233@@ DELETE a\\..\\..\\out', { cwd }), /Unsafe path traversal/)
 
     const nested = '@@CTX_112233@@ FILE nested.js\n```js\na\n```\n```js\nb\n```\n@@CTX_112233@@ END'
     unpack(nested, { cwd })

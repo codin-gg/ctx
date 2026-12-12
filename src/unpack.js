@@ -8,17 +8,19 @@ function validatePath (rawPath, root) {
   if (isAbsolute(rawPath) || /^[a-zA-Z]:/.test(rawPath) || rawPath.startsWith('\\')) {
     throw new Error(`Unsafe absolute path: ${rawPath}`)
   }
-  const rel = relative(root, resolve(root, rawPath))
+  const clean = rawPath.replace(/\\/g, '/')
+  const rel = relative(root, resolve(root, clean))
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error(`Unsafe path traversal: ${rawPath}`)
   }
   const posixRel = rel.split(sep).join('/')
-  if (posixRel === '.git' || posixRel.startsWith('.git/') || posixRel.split('/').includes('.git')) {
+  const parts = posixRel.split('/')
+  if (parts.includes('.git')) {
     throw new Error(`Unsafe .git path: ${rawPath}`)
   }
   let probe = root
-  for (const part of posixRel.split('/')) {
-    probe = join(probe, part)
+  for (let i = 0; i < parts.length; i++) {
+    probe = join(probe, parts[i])
     let st
     try {
       st = lstatSync(probe)
@@ -26,6 +28,9 @@ function validatePath (rawPath, root) {
       break
     }
     if (st.isSymbolicLink()) throw new Error(`Unsafe symlink target: ${rawPath}`)
+    if (i === parts.length - 1 ? st.isDirectory() : !st.isDirectory()) {
+      throw new Error(`Unsafe directory conflict: ${rawPath}`)
+    }
   }
   return posixRel
 }
