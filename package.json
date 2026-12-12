@@ -31,8 +31,7 @@
   ],
   "files": [
     "bin",
-    "src",
-    "README.md"
+    "src"
   ],
   "scripts": {
     "lint": "eslint",
