@@ -6,7 +6,7 @@
   "license": "0BSD",
   "author": "Ivo von Putzer <ivo.putzer@gmail.com>",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=18.0.0"
   },
   "bin": {
     "ctx": "./bin/ctx.js"
@@ -15,13 +15,12 @@
   "files": [
     "bin",
     "src",
-    "README.md",
-    "LICENSE"
+    "README.md"
   ],
   "scripts": {
     "lint": "eslint",
     "test": "node --test",
-    "lcov": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
+    "lcov": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-lines=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
   },
   "devDependencies": {
     "eslint": "^10.17.0",
