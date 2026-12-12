@@ -72,22 +72,30 @@ npx @codin-gg/ctx --help
 `ctx` writes **only** the wire payload to `stdout` and emits human diagnostics to `stderr`, keeping `ctx | pbcopy` 100% clean:
 
 ```sh
-# Pack entire Git working tree (tracked + untracked, respecting .gitignore & .git/info/exclude)
+# Pack entire Git working tree (tracked + untracked, excluding lockfiles by default)
 ctx | pbcopy
 
 # Pack specific paths with a task prompt
 ctx src/ test/ -m "Fix off-by-one in parser and add regression test" | pbcopy
 
+# Exclude custom directories, exact files, or globs (repeatable & comma-separated)
+ctx -I dist,*.snap -I "test/**/*.fixture.js" | pbcopy
+
+# Include lockfiles (or pass an explicit lockfile path like `ctx pack package-lock.json`)
+ctx -L | pbcopy
+
 # Explicit subcommand and deterministic nonce
 ctx pack README.md src/index.js --nonce cafef0
 ```
+
+Lockfiles (`package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `Gemfile.lock`, `composer.lock`, `poetry.lock`, `uv.lock`) are skipped by default to save context window tokens unless `-L` / `--include-locks` is passed or the lockfile is explicitly listed in `[paths...]`.
 
 ### Unpack an LLM response
 
 Copy the full LLM reply (prose and all) and pipe it into `ctx unpack`:
 
 ```sh
-# Preview writes and deletions without touching disk
+# Preview a colorized unified Git diff (a/<path> vs b/<path>) on stderr without touching disk
 pbpaste | ctx unpack --dry-run
 
 # Apply atomically onto disk
@@ -138,13 +146,21 @@ cunpack
 ## Programmatic ESM API
 
 ```js
-import { pack, unpack } from '@codin-gg/ctx'
+import { pack, unpack, diffUnpack } from '@codin-gg/ctx'
 
 const { output, files, skippedBinary, tag } = pack({
   cwd: process.cwd(),
   paths: ['src/'],
+  ignore: ['dist', '*.snap'],
+  includeLocks: false,
   task: 'Simplify error handling'
 })
+
+const preview = diffUnpack(llmResponseText, {
+  cwd: process.cwd(),
+  color: false
+})
+// preview.diff -> unified Git diff string; preview.written / preview.deleted -> string[]
 
 const { written, deleted } = unpack(llmResponseText, {
   cwd: process.cwd(),
@@ -157,7 +173,7 @@ const { written, deleted } = unpack(llmResponseText, {
 ## Security Model
 
 - **Zero Shell Execution**: `pack` invokes `execFileSync('git', ['ls-files', ...])` without a shell; `unpack` uses pure `node:fs` calls. LLM output is never evaluated.
-- **Atomic Pre-Validation**: Every `FILE` and `DELETE` path is validated in memory before any directory is created or any file is written or deleted. Empty paths, null bytes, absolute paths (`/etc/passwd`), `..` traversal escaping `cwd`, symlinks, and `.git` / `.git/*` targets abort the entire batch with zero disk mutations.
+- **Atomic Pre-Validation & Truncation Guard**: Every `FILE` and `DELETE` block is parsed and validated in memory before any directory is created or any file is written or deleted. Truncated/unclosed `FILE` blocks, empty paths, null bytes, absolute paths (`/etc/passwd`), `..` traversal escaping `cwd`, symlinks, and `.git` / `.git/*` targets abort the entire batch with zero disk mutations.
 - **Self-Packing & Nested Snapshot Immunity**: `unpack` scans sequentially and pairs each `@@CTX_<hex>@@ FILE <path>` header solely with its matching `@@CTX_<same-hex>@@ END` line. Nested snapshots with different nonces and literal `@@CTX_<any>@@ DELETE ...` strings inside file bodies (such as tests or this README) remain inert data.
 - **Disobedient Fence Guard**: If an LLM disobeys instructions and wraps a non-Markdown file body in a single outer ```` ```lang ... ``` ```` block, `unpack` peels that outer fence automatically while leaving `.md` files 100% untouched.
 - **Binary & Symlink Skipping**: Null-byte (`0x00`) files and symlinks are skipped during `pack` so binary blobs and external files never leak into prompts.
