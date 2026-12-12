@@ -1,21 +1,14 @@
-import neostandard, { plugins, resolveIgnoresFromGitignore } from 'neostandard'
+import neostandard, { plugins } from 'neostandard'
 
 export default [
-  {
-    ignores: [
-      'node_modules/**',
-      '**/node_modules/**'
-    ]
-  },
-  ...neostandard({
-    ignores: resolveIgnoresFromGitignore()
-  }),
+  ...neostandard(),
   plugins.n.configs['flat/recommended'],
   {
-    rules: {
-      'n/no-unsupported-features/node-builtins': ['error', {
-        ignores: ['test', 'test.describe']
-      }]
+    files: ['test/**/*.js'],
+    settings: {
+      node: {
+        version: '>=26.0.0'
+      }
     }
   }
 ]
