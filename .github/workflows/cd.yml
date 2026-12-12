@@ -25,7 +25,7 @@ jobs:
       - name: Check package payload
         run: |
           ACTUAL=$(npm pack --dry-run --json | jq -r '.[0].files[].path' | LC_ALL=C sort)
-          EXPECTED=$(printf '%s\n' LICENSE README.md bin/ctx.js package.json src/index.js src/pack.js src/unpack.js | LC_ALL=C sort)
+          EXPECTED=$(printf '%s\n' LICENSE README.md bin/ctx.js package.json src/diff.js src/index.js src/pack.js src/unpack.js | LC_ALL=C sort)
           echo "$ACTUAL"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "Package payload mismatch!" >&2
