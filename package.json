@@ -36,10 +36,12 @@
   "scripts": {
     "lint": "eslint",
     "test": "node --test",
+    "fuzz": "yieldx -p 3 -m \"\\\\.fuzz\\\\.js$\" fuzz",
     "lcov": "node --test --experimental-test-coverage --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-lines=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
   },
   "devDependencies": {
     "eslint": "^10.17.0",
-    "neostandard": "^0.14.2"
+    "neostandard": "^0.14.2",
+    "yieldx": "^0.0.0-draft.2"
   }
 }
