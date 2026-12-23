@@ -1,6 +1,6 @@
 {
   "name": "@codin-gg/ctx",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency nonce-framed Git snapshot packer and safe LLM response unpacker",
   "type": "module",
   "license": "0BSD",
