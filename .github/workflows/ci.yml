@@ -16,5 +16,3 @@ concurrency:
 jobs:
   node:
     uses: codin-gg/.github/.github/workflows/ci-node.yml@main
-    with:
-      node-versions: '["18", "20", "22", "24", "26"]'
