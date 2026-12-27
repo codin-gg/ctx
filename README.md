@@ -84,6 +84,9 @@ ctx | pbcopy
 # Pack specific paths with a task prompt
 ctx src/ test/ -m "Fix off-by-one in parser and add regression test" | pbcopy
 
+# Read-only query / audit (omits # OUTPUT PROTOCOL (STRICT) so the LLM replies in prose or JSON)
+ctx src/ -q -m "Audit parseOps for edge cases and reply in 5 bullet points" | pbcopy
+
 # Exclude custom directories, exact files, or globs (repeatable & comma-separated)
 ctx -I dist,*.snap -I "test/**/*.fixture.js" | pbcopy
 
@@ -95,6 +98,8 @@ ctx pack README.md src/index.js --nonce cafef0
 ```
 
 Lockfiles (`package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `Gemfile.lock`, `composer.lock`, `poetry.lock`, `uv.lock`) are skipped by default to save context window tokens unless `-L` / `--include-locks` is passed or the lockfile is explicitly listed in `[paths...]`.
+
+Pass `-q` / `--no-protocol` for read-only snapshots (audits, security reviews, Q&A, or sub-agent queries) to omit `# OUTPUT PROTOCOL (STRICT)` while keeping `@@CTX_<6-hex>@@` file framing and `# TASK` intact.
 
 ### Unpack an LLM response
 
@@ -157,6 +162,7 @@ const { output, files, skippedBinary, tag } = pack({
   paths: ['src/'],
   ignore: ['dist', '*.snap'],
   includeLocks: false,
+  protocol: true, // set false to omit # OUTPUT PROTOCOL (STRICT) for read-only queries
   task: 'Simplify error handling'
 })
 
