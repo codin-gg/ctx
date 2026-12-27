@@ -45,13 +45,9 @@ function discoverFiles (root) {
   }
 }
 
-export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLocks = false, task = '', nonce } = {}) {
+export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLocks = false, protocol = true, task = '', nonce } = {}) {
   const root = resolve(cwd)
-  const mint = typeof nonce === 'function'
-    ? nonce
-    : nonce === undefined
-      ? () => randomBytes(3).toString('hex')
-      : null
+  const mint = typeof nonce === 'function' ? nonce : nonce === undefined ? () => randomBytes(3).toString('hex') : null
   if (!mint && (typeof nonce !== 'string' || !/^[0-9a-f]{6}$/.test(nonce))) {
     throw new Error(`Invalid nonce "${nonce}": expected 6 lowercase hex characters`)
   }
@@ -98,8 +94,10 @@ export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLoc
   const manifest = files.map((f) => `# - ${f}`).join('\n')
   const sections = [
     [`# SNAPSHOT: ${basename(root)}`, `# FILES (${files.length}):`, ...(manifest ? [manifest] : [])].join('\n'),
-    ...entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`),
-    [
+    ...entries.map(({ rel, body }) => `${tag} FILE ${rel}\n${body}${tag} END`)
+  ]
+  if (protocol) {
+    sections.push([
       '# OUTPUT PROTOCOL (STRICT)',
       'Wrap your entire reply in one outer ~~~~text fence. Emit ONLY created, modified, or deleted files (tags at column 0, no inner code fences):',
       '~~~~text',
@@ -108,8 +106,8 @@ export function pack ({ cwd = process.cwd(), paths = [], ignore = [], includeLoc
       `${tag} END`,
       `${tag} DELETE <posix/relative/path>`,
       '~~~~'
-    ].join('\n')
-  ]
+    ].join('\n'))
+  }
   if (task && task.trim()) sections.push(`# TASK\n${task.trim()}`)
 
   return { output: `${sections.join('\n\n')}\n`, files, skippedBinary, tag }
