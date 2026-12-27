@@ -184,4 +184,4 @@ const { written, deleted } = unpack(llmResponseText, {
 
 ## License
 
-[0BSD](./LICENSE) © Ivo von Putzer
+[0BSD](./LICENSE)
