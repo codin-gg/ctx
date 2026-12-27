@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { diffUnpack, pack, unpack } from '../src/index.js'
 
-const HELP = `Usage: ctx [pack] [paths...] [-I|--ignore <pattern>] [-L|--include-locks] [-m|--message "<task>"] [--nonce <6hex>]
+const HELP = `Usage: ctx [pack] [paths...] [-I|--ignore <pattern>] [-L|--include-locks] [-q|--no-protocol] [-m|--message "<task>"] [--nonce <6hex>]
        ctx unpack [--dry-run]
        ctx -h | --help
 
@@ -14,6 +14,7 @@ Commands:
 Options:
   -I, --ignore <pattern>   Exclude path, prefix, or glob (repeatable, comma-separated)
   -L, --include-locks      Include lockfiles excluded by default
+  -q, --no-protocol        Omit # OUTPUT PROTOCOL (STRICT) section for read-only queries
   -m, --message <task>     Append # TASK instructions to snapshot
       --nonce <6hex>       Use deterministic 6-char lowercase hex nonce
       --dry-run            Preview unified Git diff on stderr without modifying disk
@@ -62,6 +63,7 @@ async function main (argv) {
   const paths = []
   const ignore = []
   let includeLocks = false
+  let protocol = true
   let task = ''
   let nonce
   for (let i = 0; i < args.length; i++) {
@@ -78,6 +80,8 @@ async function main (argv) {
       ignore.push(a.slice('--ignore='.length))
     } else if (a === '-L' || a === '--include-locks') {
       includeLocks = true
+    } else if (a === '-q' || a === '--no-protocol') {
+      protocol = false
     } else if (a === '--nonce') {
       if (i + 1 >= args.length) throw new Error('Missing value for --nonce')
       nonce = args[++i]
@@ -90,7 +94,7 @@ async function main (argv) {
     }
   }
 
-  const res = pack({ cwd: process.cwd(), paths, ignore, includeLocks, task, nonce })
+  const res = pack({ cwd: process.cwd(), paths, ignore, includeLocks, protocol, task, nonce })
   process.stdout.write(res.output)
   const skip = res.skippedBinary.length ? `, skipped ${res.skippedBinary.length} binary` : ''
   process.stderr.write(`packed ${res.files.length} file${res.files.length === 1 ? '' : 's'} (${res.tag})${skip}\n`)
