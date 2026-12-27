@@ -62,12 +62,13 @@ test('cli unpack previews unified git diff on --dry-run, applies stdin changes, 
   })
 })
 
-test('cli --help prints usage including -I and -L and exits 0', () => {
+test('cli --help prints usage including -I, -L, and -q/--no-protocol and exits 0', () => {
   const res = runCli(['--help'])
   assert.equal(res.status, 0)
   assert.match(res.stdout, /Usage: ctx/)
   assert.match(res.stdout, /--include-locks/)
   assert.match(res.stdout, /--ignore/)
+  assert.match(res.stdout, /-q, --no-protocol/)
 })
 
 test('cli handles -L/--include-locks, -I/--ignore globs, binary skips, and option errors', () => {
@@ -83,6 +84,12 @@ test('cli handles -L/--include-locks, -I/--ignore globs, binary skips, and optio
     assert.ok(runCli(['-L'], { cwd }).stdout.includes('package-lock.json'))
     assert.ok(runCli(['--include-locks'], { cwd }).stdout.includes('package-lock.json'))
 
+    const q = runCli(['-q', '--nonce', 'cafef0', '-m', 'Audit only'], { cwd })
+    assert.equal(q.status, 0)
+    assert.ok(!q.stdout.includes('# OUTPUT PROTOCOL'))
+    assert.match(q.stdout, /@@CTX_cafef0@@ FILE a\.js[\s\S]*# TASK\nAudit only\n$/)
+    assert.ok(!runCli(['pack', '--no-protocol', 'a.js'], { cwd }).stdout.includes('# OUTPUT PROTOCOL'))
+
     const ig = runCli(['pack', '-I', 'dist,*.snap', '--ignore', '*.bak', '--ignore=b.js', '--message=Do', '--nonce=abcdef'], { cwd })
     assert.equal(ig.status, 0)
     assert.match(ig.stderr, /packed 1 file \(@@CTX_abcdef@@\), skipped 1 binary/)
@@ -95,7 +102,7 @@ test('cli handles -L/--include-locks, -I/--ignore globs, binary skips, and optio
     assert.match(unpacked.stderr, /\+ wrote two\.txt \(2 lines\)/)
     assert.match(unpacked.stderr, /- deleted gone\.txt/)
 
-    for (const bad of [['-m'], ['-I'], ['--ignore'], ['--nonce'], ['--unknown'], ['unpack', '--unknown']]) {
+    for (const bad of [['-m'], ['-I'], ['--ignore'], ['--nonce'], ['--unknown'], ['unpack', '--unknown'], ['unpack', '-q'], ['unpack', '--no-protocol']]) {
       assert.equal(runCli(bad, { cwd }).status, 1)
     }
   })
